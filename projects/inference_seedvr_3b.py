@@ -13,10 +13,18 @@
 # // limitations under the License.
 
 import os
+import torch_npu
 import torch
 import mediapy
 from einops import rearrange
 from omegaconf import OmegaConf
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 print(os.getcwd())
 import datetime
 from tqdm import tqdm
@@ -72,7 +80,7 @@ def configure_runner(sp_size):
     
     init_torch(cudnn_benchmark=False, timeout=datetime.timedelta(seconds=3600))
     configure_sequence_parallel(sp_size)
-    runner.configure_dit_model(device="cuda", checkpoint='./ckpts/seedvr_ema_3b.pth')
+    runner.configure_dit_model(device="npu", checkpoint='./ckpts/seedvr_ema_3b.pth')
     runner.configure_vae_model()
     # Set memory limit.
     if hasattr(runner.vae, "set_memory_limit"):
@@ -81,7 +89,7 @@ def configure_runner(sp_size):
 
 def generation_step(runner, text_embeds_dict, cond_latents):
     def _move_to_cuda(x):
-        return [i.to(get_device()) for i in x]
+        return [i.to(f'npu:{DEVICE_ID}') for i in x]
 
     noises = [torch.randn_like(latent) for latent in cond_latents]
     aug_noises = [torch.randn_like(latent) for latent in cond_latents]
@@ -94,10 +102,10 @@ def generation_step(runner, text_embeds_dict, cond_latents):
 
     def _add_noise(x, aug_noise):
         t = (
-            torch.tensor([1000.0], device=get_device())
+            torch.tensor([1000.0], device=f'npu:{get_device()}' if isinstance(get_device(), int) else get_device())
             * cond_noise_scale
         )
-        shape = torch.tensor(x.shape[1:], device=get_device())[None]
+        shape = torch.tensor(x.shape[1:], device=f'npu:{get_device()}' if isinstance(get_device(), int) else get_device())[None]
         t = runner.timestep_transform(t, shape)
         print(
             f"Timestep shifting from"
@@ -115,7 +123,7 @@ def generation_step(runner, text_embeds_dict, cond_latents):
         for noise, aug_noise, latent_blur in zip(noises, aug_noises, cond_latents)
     ]
 
-    with torch.no_grad(), torch.autocast("cuda", torch.bfloat16, enabled=True):
+    with torch.no_grad(), torch.autocast("npu", torch.bfloat16, enabled=True):
         video_tensors = runner.inference(
             noises=noises,
             conditions=conditions,
@@ -171,7 +179,7 @@ def generation_loop(runner, video_path='./test_videos', output_dir='./results', 
                 {"texts_pos": [text_pos_embeds], "texts_neg": [text_neg_embeds]}
             )
         gc.collect()
-        torch.cuda.empty_cache()
+        torch_npu.npu.empty_cache()
         return positive_prompts_embeds
 
     def cut_videos(videos, sp_size):
@@ -261,7 +269,7 @@ def generation_loop(runner, video_path='./test_videos', output_dir='./results', 
                 video = video / 255.0
                 fps_lists.append(info["video_fps"] if out_fps is None else out_fps)
             print(f"Read video size: {video.size()}")
-            cond_latents.append(video_transform(video.to(get_device())))
+            cond_latents.append(video_transform(video.to(f'npu:{DEVICE_ID}')))
 
         ori_lengths = [video.size(1) for video in cond_latents]
         input_videos = cond_latents
@@ -269,15 +277,15 @@ def generation_loop(runner, video_path='./test_videos', output_dir='./results', 
 
         runner.dit.to("cpu")
         print(f"Encoding videos: {list(map(lambda x: x.size(), cond_latents))}")
-        runner.vae.to(get_device())
+        runner.vae.to(f'npu:{DEVICE_ID}')
         cond_latents = runner.vae_encode(cond_latents)
         runner.vae.to("cpu")
-        runner.dit.to(get_device())
+        runner.dit.to(f'npu:{DEVICE_ID}')
 
         for i, emb in enumerate(text_embeds["texts_pos"]):
-            text_embeds["texts_pos"][i] = emb.to(get_device())
+            text_embeds["texts_pos"][i] = emb.to(f'npu:{DEVICE_ID}')
         for i, emb in enumerate(text_embeds["texts_neg"]):
-            text_embeds["texts_neg"][i] = emb.to(get_device())
+            text_embeds["texts_neg"][i] = emb.to(f'npu:{DEVICE_ID}')
 
         samples = generation_step(runner, text_embeds, cond_latents=cond_latents)
         runner.dit.to("cpu")
@@ -318,7 +326,7 @@ def generation_loop(runner, video_path='./test_videos', output_dir='./results', 
                         filename, sample, fps=save_fps
                     )
         gc.collect()
-        torch.cuda.empty_cache()
+        torch_npu.npu.empty_cache()
 
 
 if __name__ == "__main__":

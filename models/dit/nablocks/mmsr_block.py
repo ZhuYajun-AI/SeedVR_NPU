@@ -13,6 +13,7 @@
 # // limitations under the License.
 
 from typing import Tuple, Union
+import torch_npu
 import torch
 from einops import rearrange
 from torch.nn import functional as F
@@ -29,6 +30,13 @@ from ..modulation import ada_layer_type
 from ..normalization import norm_layer_type
 from ..rope import NaRotaryEmbedding3d
 from ..window import get_window_op
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 class NaSwinAttention(MMWindowAttention):

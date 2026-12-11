@@ -17,12 +17,20 @@ Advanced distributed functions for sequence parallel.
 """
 
 from typing import Optional, List
+import torch_npu
 import torch
 import torch.distributed as dist
 from torch.distributed.device_mesh import DeviceMesh, init_device_mesh
 from torch.distributed.fsdp import ShardingStrategy
 
 from .basic import get_global_rank, get_world_size
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 _DATA_PARALLEL_GROUP = None
@@ -162,13 +170,13 @@ def init_model_shard_group(
         ShardingStrategy.HYBRID_SHARD,
         ShardingStrategy._HYBRID_SHARD_ZERO2,
     ]:
-        num_shards_per_group = torch.cuda.device_count()
+        num_shards_per_group = torch_npu.npu.device_count()
     else:
         num_shards_per_group = world_size
     num_groups = world_size // num_shards_per_group
     device_mesh = (num_groups, num_shards_per_group)
 
-    gpu_mesh_2d = init_device_mesh("cuda", device_mesh, mesh_dim_names=("inter", "intra"))
+    gpu_mesh_2d = init_device_mesh("npu", device_mesh, mesh_dim_names=("inter", "intra"))
     cpu_mesh_2d = init_device_mesh("cpu", device_mesh, mesh_dim_names=("inter", "intra"))
 
     _MODEL_SHARD_INTER_GROUP = gpu_mesh_2d.get_group("inter")

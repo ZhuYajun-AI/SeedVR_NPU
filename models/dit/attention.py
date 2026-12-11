@@ -12,12 +12,20 @@
 # // See the License for the specific language governing permissions and
 # // limitations under the License.
 
+import torch_npu
 import torch
 import torch.nn.functional as F
 
 from flash_attn import flash_attn_varlen_func
 
 from torch import nn
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 class TorchAttention(nn.Module):
     def tflops(self, args, kwargs, output) -> float:

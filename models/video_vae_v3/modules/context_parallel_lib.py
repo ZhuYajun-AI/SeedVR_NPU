@@ -13,6 +13,7 @@
 # // limitations under the License.
 
 from typing import List
+import torch_npu
 import torch
 import torch.distributed as dist
 import torch.nn.functional as F
@@ -30,6 +31,13 @@ from common.distributed.ops import Gather
 from common.logger import get_logger
 from common.utils import safe_pad_operation
 from models.video_vae_v3.modules.types import MemoryState
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 logger = get_logger(__name__)
 
@@ -69,8 +77,8 @@ def causal_conv_gather_outputs(x):
         return x
 
     # Communicate shapes.
-    unpad_lens = torch.empty((sp_size,), device=get_device(), dtype=torch.long)
-    local_unpad_len = torch.tensor([x.size(2)], device=get_device(), dtype=torch.long)
+    unpad_lens = torch.empty((sp_size,), device=f'npu:{get_device()}' if isinstance(get_device(), int) else get_device(), dtype=torch.long)
+    local_unpad_len = torch.tensor([x.size(2)], device=f'npu:{get_device()}' if isinstance(get_device(), int) else get_device(), dtype=torch.long)
     torch.distributed.all_gather_into_tensor(unpad_lens, local_unpad_len, group=sp_group)
 
     # Padding to max_len for gather.
@@ -128,7 +136,7 @@ def cache_send_recv(tensor: List[Tensor], cache_size, times, memory=None):
     )
     if sp_rank == 0 or sp_group is None:
         if memory is not None:
-            recv_buffer = memory.to(tensor[0])
+            recv_buffer = memory.to(f'npu:{DEVICE_ID}')
         elif times > 0:
             tile_repeat = [1] * tensor[0].ndim
             tile_repeat[2] = times
@@ -139,7 +147,7 @@ def cache_send_recv(tensor: List[Tensor], cache_size, times, memory=None):
             shape = list(tensor[0].size())
             shape[2] = cache_size
             recv_buffer = torch.empty(
-                *shape, device=tensor[0].device, dtype=tensor[0].dtype
+                *shape, device=f'npu:{tensor[0].device}' if isinstance(tensor[0].device, int) else tensor[0].device, dtype=tensor[0].dtype
             ).contiguous()
             recv_req = dist.irecv(recv_buffer, recv_src, group=sp_group)
         if sp_rank < sp_size - 1:

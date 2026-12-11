@@ -14,7 +14,15 @@
 
 from enum import Enum
 from typing import Dict, Literal, NamedTuple, Optional
+import torch_npu
 import torch
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 _receptive_field_t = Literal["half", "full"]
 _inflation_mode_t = Literal["none", "tail", "replicate"]

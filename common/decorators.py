@@ -20,10 +20,18 @@ import functools
 import threading
 import time
 from typing import Callable
+import torch_npu
 import torch
 
 from common.distributed import barrier_if_distributed, get_global_rank, get_local_rank
 from common.logger import get_logger
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 logger = get_logger(__name__)
 

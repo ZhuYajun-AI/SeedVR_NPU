@@ -15,7 +15,15 @@
 from itertools import chain
 from typing import Callable, Dict, List, Tuple
 import einops
+import torch_npu
 import torch
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 def flatten(
@@ -25,7 +33,7 @@ def flatten(
     torch.LongTensor,  # (b n)
 ]:
     assert len(hid) > 0
-    shape = torch.stack([torch.tensor(x.shape[:-1], device=hid[0].device) for x in hid])
+    shape = torch.stack([torch.tensor(x.shape[:-1], device=f'npu:{hid[0].device}' if isinstance(hid[0].device, int) else hid[0].device) for x in hid])
     hid = torch.cat([x.flatten(0, -2) for x in hid])
     return hid, shape
 
@@ -59,8 +67,8 @@ def concat_idx(
     Callable,
 ]:
     device = vid_len.device
-    vid_idx = torch.arange(vid_len.sum(), device=device)
-    txt_idx = torch.arange(len(vid_idx), len(vid_idx) + txt_len.sum(), device=device)
+    vid_idx = torch.arange(vid_len.sum(), device=f'npu:{device}' if isinstance(device, int) else device)
+    txt_idx = torch.arange(len(vid_idx), len(vid_idx) + txt_len.sum(), device=f'npu:{device}' if isinstance(device, int) else device)
     tgt_idx = concat(vid_idx, txt_idx, vid_len, txt_len)
     src_idx = torch.argsort(tgt_idx)
     return (
@@ -107,8 +115,8 @@ def repeat_concat_idx(
     Callable,
 ]:
     device = vid_len.device
-    vid_idx = torch.arange(vid_len.sum(), device=device)
-    txt_idx = torch.arange(len(vid_idx), len(vid_idx) + txt_len.sum(), device=device)
+    vid_idx = torch.arange(vid_len.sum(), device=f'npu:{device}' if isinstance(device, int) else device)
+    txt_idx = torch.arange(len(vid_idx), len(vid_idx) + txt_len.sum(), device=f'npu:{device}' if isinstance(device, int) else device)
     txt_repeat_list = txt_repeat.tolist()
     tgt_idx = repeat_concat(vid_idx, txt_idx, vid_len, txt_len, txt_repeat)
     src_idx = torch.argsort(tgt_idx)
@@ -157,7 +165,7 @@ def rearrange_idx(
     pattern: str,
     **kwargs: Dict[str, int],
 ) -> Tuple[Callable, Callable, torch.LongTensor]:
-    hid_idx = torch.arange(hid_shape.prod(-1).sum(), device=hid_shape.device).unsqueeze(-1)
+    hid_idx = torch.arange(hid_shape.prod(-1).sum(), device=f'npu:{hid_shape.device}' if isinstance(hid_shape.device, int) else hid_shape.device).unsqueeze(-1)
     tgt_idx, tgt_shape = rearrange(hid_idx, hid_shape, pattern, **kwargs)
     tgt_idx = tgt_idx.squeeze(-1)
     src_idx = torch.argsort(tgt_idx)
@@ -220,7 +228,7 @@ def window(
 ):
     hid = unflatten(hid, hid_shape)
     hid = list(map(window_fn, hid))
-    hid_windows = torch.tensor(list(map(len, hid)), device=hid_shape.device)
+    hid_windows = torch.tensor(list(map(len, hid)), device=f'npu:{hid_shape.device}' if isinstance(hid_shape.device, int) else hid_shape.device)
     hid, hid_shape = flatten(list(chain(*hid)))
     return hid, hid_shape, hid_windows
 
@@ -229,7 +237,7 @@ def window_idx(
     hid_shape: torch.LongTensor,  # (b n)
     window_fn: Callable[[torch.Tensor], List[torch.Tensor]],
 ):
-    hid_idx = torch.arange(hid_shape.prod(-1).sum(), device=hid_shape.device).unsqueeze(-1)
+    hid_idx = torch.arange(hid_shape.prod(-1).sum(), device=f'npu:{hid_shape.device}' if isinstance(hid_shape.device, int) else hid_shape.device).unsqueeze(-1)
     tgt_idx, tgt_shape, tgt_windows = window(hid_idx, hid_shape, window_fn)
     tgt_idx = tgt_idx.squeeze(-1)
     src_idx = torch.argsort(tgt_idx)

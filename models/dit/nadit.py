@@ -14,6 +14,7 @@
 
 from dataclasses import dataclass
 from typing import Optional, Tuple, Union, Callable
+import torch_npu
 import torch
 from torch import nn
 
@@ -26,6 +27,13 @@ from .modulation import get_ada_layer
 from .nablocks import get_nablock
 from .normalization import get_norm_layer
 from .patch import NaPatchIn, NaPatchOut
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 # Fake func, no checkpointing is required for inference
 def gradient_checkpointing(module: Union[Callable, nn.Module], *args, enabled: bool, **kwargs):

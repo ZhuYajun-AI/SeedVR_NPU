@@ -14,7 +14,15 @@
 
 from typing import Callable, Optional
 from diffusers.models.normalization import RMSNorm
+import torch_npu
 from torch import nn
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 # (dim: int, eps: float, elementwise_affine: bool)
 norm_layer_type = Callable[[int, float, bool], nn.Module]
@@ -42,7 +50,6 @@ def get_norm_layer(norm_type: Optional[str]) -> norm_layer_type:
 
         if norm_type == "fusedln":
             from apex.normalization import FusedLayerNorm
-
             return FusedLayerNorm(
                 normalized_shape=dim,
                 elementwise_affine=elementwise_affine,
@@ -50,12 +57,11 @@ def get_norm_layer(norm_type: Optional[str]) -> norm_layer_type:
             )
 
         if norm_type == "fusedrms":
-            from apex.normalization import FusedRMSNorm
-
-            return FusedRMSNorm(
-                normalized_shape=dim,
-                elementwise_affine=elementwise_affine,
+            # apex FusedRMSNorm不可用，降级为原生RMSNorm，结构和权重匹配
+            return RMSNorm(
+                dim=dim,
                 eps=eps,
+                elementwise_affine=elementwise_affine,
             )
 
         raise NotImplementedError(f"{norm_type} is not supported")

@@ -12,10 +12,18 @@
 # // See the License for the specific language governing permissions and
 # // limitations under the License.
 
+import torch_npu
 import torch
 from rotary_embedding_torch import RotaryEmbedding
 from torch import nn
 from torch.distributed.fsdp._common_utils import _is_fsdp_flattened
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 __all__ = ["meta_non_persistent_buffer_init_fn"]
 

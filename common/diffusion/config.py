@@ -15,6 +15,7 @@
 """
 Utility functions for creating schedules and samplers from config.
 """
+import torch_npu
 
 import torch
 from omegaconf import DictConfig
@@ -25,6 +26,13 @@ from .schedules.base import Schedule
 from .schedules.lerp import LinearInterpolationSchedule
 from .timesteps.base import SamplingTimesteps
 from .timesteps.sampling.trailing import UniformTrailingSamplingTimesteps
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 def create_schedule_from_config(

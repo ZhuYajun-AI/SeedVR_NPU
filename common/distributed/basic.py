@@ -18,9 +18,17 @@ Distributed basic functions.
 
 import os
 from datetime import timedelta
+import torch_npu
 import torch
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 def get_global_rank() -> int:
@@ -48,7 +56,7 @@ def get_device() -> torch.device:
     """
     Get current rank device.
     """
-    return torch.device("cuda", get_local_rank())
+    return torch.device(f'npu:{DEVICE_ID}')
 
 
 def barrier_if_distributed(*args, **kwargs):
@@ -66,9 +74,9 @@ def init_torch(cudnn_benchmark=True, timeout=timedelta(seconds=600)):
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
     torch.backends.cudnn.benchmark = cudnn_benchmark
-    torch.cuda.set_device(get_local_rank())
+    torch_npu.npu.set_device(get_local_rank())
     dist.init_process_group(
-        backend="nccl",
+        backend="hccl",
         rank=get_global_rank(),
         world_size=get_world_size(),
         timeout=timeout,

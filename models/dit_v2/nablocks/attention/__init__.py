@@ -13,6 +13,10 @@
 # // limitations under the License.
 
 from .mmattn import NaMMAttention
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
 
 attns = {
     "mm_full": NaMMAttention,

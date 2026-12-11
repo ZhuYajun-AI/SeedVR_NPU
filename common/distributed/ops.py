@@ -18,6 +18,7 @@ Distributed ops for supporting sequence parallel.
 
 from collections import defaultdict
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+import torch_npu
 import torch
 import torch.distributed as dist
 from torch import Tensor
@@ -30,6 +31,13 @@ from common.distributed.advanced import (
 )
 
 from .basic import get_device
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 _SEQ_DATA_BUF = defaultdict(lambda: [None, None, None])
 _SEQ_DATA_META_SHAPES = defaultdict()
@@ -145,7 +153,7 @@ class Slice(torch.autograd.Function):
         dim_size = list(grad_output.size())
         split_size = dim_size[0]
         dim_size[0] = dim_size[0] * ctx.seq_world_size
-        output = torch.empty(dim_size, dtype=grad_output.dtype, device=torch.cuda.current_device())
+        output = torch.empty(dim_size, dtype=grad_output.dtype, device=f'npu:{torch_npu.npu.current_device()}' if isinstance(torch_npu.npu.current_device(), int) else torch_npu.npu.current_device())
         dist._all_gather_base(output, grad_output, group=ctx.group)
         return (None, torch.cat(output.split(split_size), dim=ctx.dim), None)
 
@@ -169,7 +177,7 @@ class Gather(torch.autograd.Function):
         split_size = dim_size[0]
         ctx.part_size = dim_size[dim]
         dim_size[0] = dim_size[0] * seq_world_size
-        output = torch.empty(dim_size, dtype=local_input.dtype, device=torch.cuda.current_device())
+        output = torch.empty(dim_size, dtype=local_input.dtype, device=f'npu:{torch_npu.npu.current_device()}' if isinstance(torch_npu.npu.current_device(), int) else torch_npu.npu.current_device())
         dist._all_gather_base(output, local_input.contiguous(), group=ctx.group)
         return torch.cat(output.split(split_size), dim=dim)
 
@@ -335,7 +343,7 @@ def gather_outputs(
 def _pad_tensor(x: Tensor, dim: int, padding_size: int):
     shape = list(x.shape)
     shape[dim] = padding_size
-    pad = torch.zeros(shape, dtype=x.dtype, device=x.device)
+    pad = torch.zeros(shape, dtype=x.dtype, device=f'npu:{x.device}' if isinstance(x.device, int) else x.device)
     return torch.cat([x, pad], dim=dim)
 
 
@@ -379,7 +387,7 @@ def _get_dtypes(data):
 
 def _construct_broadcast_buffer(shapes, dtypes, device):
     if isinstance(shapes, torch.Size):
-        return torch.empty(shapes, dtype=dtypes, device=device)
+        return torch.empty(shapes, dtype=dtypes, device=f'npu:{device}' if isinstance(device, int) else device)
 
     if isinstance(shapes, (list, tuple)):
         buffer = []

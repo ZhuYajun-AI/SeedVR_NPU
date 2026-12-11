@@ -12,6 +12,10 @@
 # // See the License for the specific language governing permissions and
 # // limitations under the License.
 
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
 def get_na_patch_layers(patch_type="v1"):
     assert patch_type in ["v1"]
     if patch_type == "v1":

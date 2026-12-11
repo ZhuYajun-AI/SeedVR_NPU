@@ -35,6 +35,10 @@ from data.common.parquet_sampler import (
     create_parquet_sampler,
 )
 from data.common.utils import filter_parquets, get_parquet_metadata
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
 
 
 # Function to save a Parquet file and copy it to a target path

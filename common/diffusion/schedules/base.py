@@ -18,10 +18,18 @@ Schedule base class.
 
 from abc import ABC, abstractmethod, abstractproperty
 from typing import Tuple, Union
+import torch_npu
 import torch
 
 from ..types import PredictionType
 from ..utils import expand_dims
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 class Schedule(ABC):

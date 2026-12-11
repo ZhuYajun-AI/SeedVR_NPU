@@ -13,6 +13,10 @@
 # // limitations under the License.
 
 from .mmsr_block import NaMMSRTransformerBlock
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
 
 
 nadit_blocks = {

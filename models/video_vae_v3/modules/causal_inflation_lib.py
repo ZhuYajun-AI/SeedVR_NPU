@@ -15,6 +15,7 @@
 import math
 from contextlib import contextmanager
 from typing import List, Optional, Union
+import torch_npu
 import torch
 import torch.distributed as dist
 import torch.nn.functional as F
@@ -35,6 +36,13 @@ from common.logger import get_logger
 from models.video_vae_v3.modules.context_parallel_lib import cache_send_recv, get_cache_size
 from models.video_vae_v3.modules.global_config import get_norm_limit
 from models.video_vae_v3.modules.types import MemoryState, _inflation_mode_t, _memory_device_t
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 logger = get_logger(__name__)
 
@@ -247,7 +255,7 @@ class InflatedCausalConv3d(Conv3d):
                     shape = list(input[0].size())
                     shape[2] = cache_size
                     self.memory = torch.empty(
-                        *shape, device=input[0].device, dtype=input[0].dtype
+                        *shape, device=f'npu:{input[0].device}' if isinstance(input[0].device, int) else input[0].device, dtype=input[0].dtype
                     ).contiguous()
                     dist.recv(self.memory, recv_src, group=sp_group)
             if self.memory_device == "cpu" and self.memory is not None:
@@ -385,7 +393,7 @@ def extend_head(tensor: Tensor, times: int = 2, memory: Optional[Tensor] = None)
         - Concatenate memory features with the input features to keep temporal consistency.
     """
     if memory is not None:
-        return torch.cat((memory.to(tensor), tensor), dim=2)
+        return torch.cat((memory.to(f'npu:{DEVICE_ID}'), tensor), dim=2)
     assert times >= 0, "Invalid input for function 'extend_head'!"
     if times == 0:
         return tensor

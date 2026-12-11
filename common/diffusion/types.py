@@ -17,6 +17,10 @@ Type definitions.
 """
 
 from enum import Enum
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
 
 
 class PredictionType(str, Enum):

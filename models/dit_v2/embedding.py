@@ -13,9 +13,17 @@
 # // limitations under the License.
 
 from typing import Optional, Union
+import torch_npu
 import torch
 from diffusers.models.embeddings import get_timestep_embedding
 from torch import nn
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 def emb_add(emb1: torch.Tensor, emb2: Optional[torch.Tensor]):
@@ -43,7 +51,7 @@ class TimeEmbedding(nn.Module):
         dtype: torch.dtype,
     ) -> torch.FloatTensor:
         if not torch.is_tensor(timestep):
-            timestep = torch.tensor([timestep], device=device, dtype=dtype)
+            timestep = torch.tensor([timestep], device=f'npu:{device}' if isinstance(device, int) else device, dtype=dtype)
         if timestep.ndim == 0:
             timestep = timestep[None]
 

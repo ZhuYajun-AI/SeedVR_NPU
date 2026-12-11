@@ -13,6 +13,7 @@
 # // limitations under the License.
 
 from typing import List, Optional, Tuple, Union
+import torch_npu
 import torch
 from einops import rearrange
 from omegaconf import DictConfig, ListConfig
@@ -37,6 +38,13 @@ from common.distributed.meta_init_utils import (
 # from common.fs import download
 
 from models.dit_v2 import na
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 class VideoDiffusionInfer():
     def __init__(self, config: DictConfig):
@@ -44,7 +52,7 @@ class VideoDiffusionInfer():
 
     def get_condition(self, latent: Tensor, latent_blur: Tensor, task: str) -> Tensor:
         t, h, w, c = latent.shape
-        cond = torch.zeros([t, h, w, c + 1], device=latent.device, dtype=latent.dtype)
+        cond = torch.zeros([t, h, w, c + 1], device=f'npu:{latent.device}' if isinstance(latent.device, int) else latent.device, dtype=latent.dtype)
         if task == "t2v" or t == 1:
             # t2i or t2v generation.
             if task == "sr":
@@ -81,7 +89,7 @@ class VideoDiffusionInfer():
             init_device = "cpu"
 
         # Create dit model.
-        with torch.device(init_device):
+        with torch.device(f'npu:{DEVICE_ID}'):
             self.dit = create_object(self.config.dit.model)
         self.dit.set_gradient_checkpointing(self.config.dit.gradient_checkpoint)
 
@@ -92,8 +100,8 @@ class VideoDiffusionInfer():
             print(f"Loading info: {loading_info}")
             self.dit = meta_non_persistent_buffer_init_fn(self.dit)
 
-        if device in [get_device(), "cuda"]:
-            self.dit.to(get_device())
+        if device in [get_device(), "npu"]:
+            self.dit.to(f'npu:{DEVICE_ID}')
 
         # Print model size.
         num_params = sum(p.numel() for p in self.dit.parameters() if p.requires_grad)
@@ -106,11 +114,11 @@ class VideoDiffusionInfer():
         dtype = getattr(torch, self.config.vae.dtype)
         self.vae = create_object(self.config.vae.model)
         self.vae.requires_grad_(False).eval()
-        self.vae.to(device=get_device(), dtype=dtype)
+        self.vae.to(f'npu:{DEVICE_ID}', dtype=dtype)
 
         # Load vae checkpoint.
         state = torch.load(
-            self.config.vae.checkpoint, map_location=get_device(), mmap=True
+            self.config.vae.checkpoint, map_location=f'npu:{DEVICE_ID}', mmap=True
         )
         self.vae.load_state_dict(state)
 
@@ -149,9 +157,9 @@ class VideoDiffusionInfer():
             shift = self.config.vae.get("shifting_factor", 0.0)
 
             if isinstance(scale, ListConfig):
-                scale = torch.tensor(scale, device=device, dtype=dtype)
+                scale = torch.tensor(scale, device=f'npu:{device}' if isinstance(device, int) else device, dtype=dtype)
             if isinstance(shift, ListConfig):
-                shift = torch.tensor(shift, device=device, dtype=dtype)
+                shift = torch.tensor(shift, device=f'npu:{device}' if isinstance(device, int) else device, dtype=dtype)
 
             # Group samples of the same shape to batches if enabled.
             if self.config.vae.grouping:
@@ -161,7 +169,7 @@ class VideoDiffusionInfer():
 
             # Vae process by each group.
             for sample in batches:
-                sample = sample.to(device, dtype)
+                sample = sample.to(f'npu:{DEVICE_ID}', dtype)
                 if hasattr(self.vae, "preprocess"):
                     sample = self.vae.preprocess(sample)
                 if use_sample:
@@ -192,9 +200,9 @@ class VideoDiffusionInfer():
             shift = self.config.vae.get("shifting_factor", 0.0)
 
             if isinstance(scale, ListConfig):
-                scale = torch.tensor(scale, device=device, dtype=dtype)
+                scale = torch.tensor(scale, device=f'npu:{device}' if isinstance(device, int) else device, dtype=dtype)
             if isinstance(shift, ListConfig):
-                shift = torch.tensor(shift, device=device, dtype=dtype)
+                shift = torch.tensor(shift, device=f'npu:{device}' if isinstance(device, int) else device, dtype=dtype)
 
             # Group latents of the same shape to batches if enabled.
             if self.config.vae.grouping:
@@ -204,7 +212,7 @@ class VideoDiffusionInfer():
 
             # Vae process by each group.
             for latent in latents:
-                latent = latent.to(device, dtype)
+                latent = latent.to(f'npu:{DEVICE_ID}', dtype)
                 latent = latent / scale + shift
                 latent = rearrange(latent, "b ... c -> b c ...")
                 latent = latent.squeeze(2)
@@ -340,9 +348,9 @@ class VideoDiffusionInfer():
             self.dit.to("cpu")
 
         # Vae decode.
-        self.vae.to(get_device())
+        self.vae.to(f'npu:{DEVICE_ID}')
         samples = self.vae_decode(latents)
 
         if dit_offload:
-            self.dit.to(get_device())
+            self.dit.to(f'npu:{DEVICE_ID}')
         return samples

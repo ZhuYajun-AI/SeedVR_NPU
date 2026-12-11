@@ -13,6 +13,7 @@
 # // limitations under the License.
 
 from typing import Optional, Tuple, Union
+import torch_npu
 import torch
 from einops import rearrange
 from torch import nn
@@ -29,6 +30,13 @@ from ...normalization import norm_layer_type
 from ...rope import get_na_rope
 from ...window import get_window_op
 from itertools import chain
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 class NaMMAttention(nn.Module):

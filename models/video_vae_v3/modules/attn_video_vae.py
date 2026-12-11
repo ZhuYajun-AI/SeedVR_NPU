@@ -13,6 +13,7 @@
 from contextlib import nullcontext
 from typing import Literal, Optional, Tuple, Union
 import diffusers
+import torch_npu
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -51,6 +52,13 @@ from models.video_vae_v3.modules.types import (
     _memory_device_t,
     _receptive_field_t,
 )
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 logger = get_logger(__name__)  # pylint: disable=invalid-name
 
@@ -231,7 +239,12 @@ class Downsample3D(Downsample2D):
 
         assert hidden_states.shape[1] == self.channels
 
-        hidden_states = self.conv(hidden_states, memory_state=memory_state)
+        # hidden_states = self.conv(hidden_states, memory_state=memory_state)
+        if isinstance(self.conv, torch.nn.AvgPool3d):
+            hidden_states = self.conv(hidden_states)
+        else:
+            hidden_states = self.conv(hidden_states, memory_state=memory_state)
+
 
         return hidden_states
 
@@ -1187,7 +1200,7 @@ class VideoAutoencoderKL(diffusers.AutoencoderKL):
     def _encode(
         self, x: torch.Tensor, memory_state: MemoryState = MemoryState.DISABLED
     ) -> torch.Tensor:
-        _x = x.to(self.device)
+        _x = x.to(f'npu:{DEVICE_ID}')
         _x = causal_conv_slice_inputs(_x, self.slicing_sample_min_size, memory_state=memory_state)
         h = self.encoder(_x, memory_state=memory_state)
         if self.quant_conv is not None:
@@ -1195,18 +1208,18 @@ class VideoAutoencoderKL(diffusers.AutoencoderKL):
         else:
             output = h
         output = causal_conv_gather_outputs(output)
-        return output.to(x.device)
+        return output.to(f'npu:{DEVICE_ID}')
 
     def _decode(
         self, z: torch.Tensor, memory_state: MemoryState = MemoryState.DISABLED
     ) -> torch.Tensor:
-        _z = z.to(self.device)
+        _z = z.to(f'npu:{DEVICE_ID}')
         _z = causal_conv_slice_inputs(_z, self.slicing_latent_min_size, memory_state=memory_state)
         if self.post_quant_conv is not None:
             _z = self.post_quant_conv(_z, memory_state=memory_state)
         output = self.decoder(_z, memory_state=memory_state)
         output = causal_conv_gather_outputs(output)
-        return output.to(z.device)
+        return output.to(f'npu:{DEVICE_ID}')
 
     def slicing_encode(self, x: torch.Tensor) -> torch.Tensor:
         sp_size = get_sequence_parallel_world_size()

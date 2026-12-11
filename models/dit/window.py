@@ -15,6 +15,10 @@
 from math import ceil
 from typing import Tuple
 import math
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
 
 def get_window_op(name: str):
     if name == "720pwin_by_size_bysize":

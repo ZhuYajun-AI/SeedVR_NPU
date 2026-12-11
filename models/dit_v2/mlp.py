@@ -13,9 +13,17 @@
 # // limitations under the License.
 
 from typing import Optional
+import torch_npu
 import torch
 import torch.nn.functional as F
 from torch import nn
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 def get_mlp(mlp_type: Optional[str] = "normal"):

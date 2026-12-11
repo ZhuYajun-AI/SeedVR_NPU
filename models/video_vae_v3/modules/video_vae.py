@@ -11,6 +11,7 @@
 
 from contextlib import nullcontext
 from typing import Optional, Tuple, Literal, Callable, Union
+import torch_npu
 
 import torch
 import torch.nn as nn
@@ -42,6 +43,13 @@ from models.video_vae_v3.modules.types import (
     _receptive_field_t,
     _selective_checkpointing_t,
 )
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 logger = get_logger(__name__)  # pylint: disable=invalid-name
 

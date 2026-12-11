@@ -29,6 +29,10 @@ from .timesteps.base import SamplingTimesteps, Timesteps
 from .timesteps.sampling.trailing import UniformTrailingSamplingTimesteps
 from .types import PredictionType, SamplingDirection
 from .utils import classifier_free_guidance, classifier_free_guidance_dispatcher, expand_dims
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
 
 __all__ = [
     # Configs

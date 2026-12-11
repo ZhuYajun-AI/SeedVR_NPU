@@ -15,12 +15,20 @@
 from enum import Enum
 from typing import Optional
 import numpy as np
+import torch_npu
 import torch
 from diffusers.models.normalization import RMSNorm
 from einops import rearrange
 from torch import Tensor, nn
 
 from common.logger import get_logger
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 logger = get_logger(__name__)
 
@@ -83,7 +91,7 @@ def extend_head(
     if times == 0:
         return tensor
     if memory is not None:
-        return torch.cat((memory.to(tensor), tensor), dim=2)
+        return torch.cat((memory.to(f'npu:{DEVICE_ID}'), tensor), dim=2)
     else:
         tile_repeat = np.ones(tensor.ndim).astype(int)
         tile_repeat[2] = times

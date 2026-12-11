@@ -13,12 +13,20 @@
 # // limitations under the License.
 
 from typing import Callable, List, Optional
+import torch_npu
 import torch
 from einops import rearrange
 from torch import nn
 
 from common.cache import Cache
 from common.distributed.ops import slice_inputs
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 # (dim: int, emb_dim: int)
 ada_layer_type = Callable[[int, int], nn.Module]

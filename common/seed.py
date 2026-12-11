@@ -15,9 +15,17 @@
 import random
 from typing import Optional
 import numpy as np
+import torch_npu
 import torch
 
 from common.distributed import get_global_rank
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 def set_seed(seed: Optional[int], same_across_ranks: bool = False):

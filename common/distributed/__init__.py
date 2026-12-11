@@ -15,6 +15,7 @@
 """
 Distributed package.
 """
+import torch_npu
 
 from .basic import (
     barrier_if_distributed,
@@ -25,6 +26,13 @@ from .basic import (
     get_world_size,
     init_torch,
 )
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 __all__ = [
     "barrier_if_distributed",

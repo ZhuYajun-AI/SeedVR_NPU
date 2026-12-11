@@ -12,10 +12,18 @@
 # // See the License for the specific language governing permissions and
 # // limitations under the License.
 
+import torch_npu
 import torch
 
 from ...types import SamplingDirection
 from ..base import SamplingTimesteps
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 
 class UniformTrailingSamplingTimesteps(SamplingTimesteps):
@@ -35,7 +43,7 @@ class UniformTrailingSamplingTimesteps(SamplingTimesteps):
         device: torch.device = "cpu",
     ):
         # Create trailing timesteps.
-        timesteps = torch.arange(1.0, 0.0, -1.0 / steps, device=device)
+        timesteps = torch.arange(1.0, 0.0, -1.0 / steps, device=f'npu:{device}' if isinstance(device, int) else device)
 
         # Shift timesteps.
         timesteps = shift * timesteps / (1 + (shift - 1) * timesteps)

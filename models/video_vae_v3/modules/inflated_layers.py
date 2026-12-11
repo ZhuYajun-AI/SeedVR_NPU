@@ -14,6 +14,7 @@
 
 from functools import partial
 from typing import Literal, Optional
+import torch_npu
 from torch import Tensor
 from torch.nn import Conv3d
 
@@ -24,6 +25,13 @@ from models.video_vae_v3.modules.inflated_lib import (
     inflate_weight,
     modify_state_dict,
 )
+import torch.npu
+import os
+DEVICE_ID= 0
+if os.getenv('DEVICE_ID') and str.isdigit(os.getenv('DEVICE_ID')):
+    DEVICE_ID= int(os.getenv('DEVICE_ID'))
+if torch.npu.current_device() != DEVICE_ID:
+    torch.npu.set_device(f'npu:{DEVICE_ID}')
 
 _inflation_mode_t = Literal["none", "tail", "replicate"]
 _memory_device_t = Optional[Literal["cpu", "same"]]
